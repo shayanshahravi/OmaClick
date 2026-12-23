@@ -6,16 +6,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [2.0.0] — 2026-12-23
 
-- Rows were drawn in a hard-coded `"Liberation Sans"`, so the menu ignored the
-  font Omarchy is configured with. They now use `Style.font.menuFamily` (which
-  honours `omarchy font set` and `OMARCHY_MENU_FONT`) at `Style.font.body`.
+### Added
+
+- Nested submenus: `Appearance`, `Capture` and `System` open child cards on
+  hover (after a short 120 ms delay) or with click / arrow keys. Submenus flip
+  to the opposite side of the parent card when there is not enough room, and
+  stay clear of the screen edges and the top bar.
+- Full keyboard navigation: `Up`/`Down` skip separators, `Home`/`End`, `Enter`
+  runs or opens, `Right`/`Left` enter and leave submenus (reversed in RTL),
+  `Esc` closes one submenu level or the whole menu.
+- Independent user config at `~/.config/omarchy/extensions/omaclick.json` with
+  live hot-reload: `language`, `gestures` and `entries`. It is never touched by
+  `omarchy plugin update`. The menu falls back to the built-in defaults when the
+  file is missing or invalid.
+- `Edit Menu…` entry: creates the user config from
+  `config/omaclick.example.json` when missing, then opens it in `$VISUAL`,
+  `$EDITOR`, the Omarchy editor launcher or `xdg-open`.
+- Bundled translations in `i18n/en.json`, `i18n/fa.json` and `i18n/fr.json`,
+  loaded by a small self-contained loader (no `qs.Commons.Translations`).
+  Persian enables `LayoutMirroring` and flips submenu arrows and arrow keys.
+- `language: "auto"` picks the language from the system locale.
+- Optional double-right-click gesture behind `gestures.enableDoubleRightClick`
+  (off by default so the first right-click opens the menu at once); the double
+  click window delays opening only when this is enabled.
+- CI validates `config/omaclick.example.json` and `i18n/*.json` and checks exact
+  key parity between languages and `config/MenuEntries.js`.
 
 ### Changed
 
-- Row, separator and card metrics scale with `omarchy display text size`, so a
-  larger font no longer clips the rows.
+- All QML now uses `Commons.Color`, `Commons.Style`, `Commons.Border` and
+  `Commons.Util` with the real Omarchy 4.0.6 APIs; the `Color` type clash that
+  produced 14 `qmllint` warnings is gone.
+- Rows and cards use the Omarchy menu palette (`Color.menu.*` through the
+  `Color.composed` / `Color.pick` helpers), `qs.Ui.BorderSurface`, spacing
+  tokens and a 100 ms open fade.
+- Menu commands now use Omarchy-native tools only: `omarchy-launch-terminal`,
+  `omarchy-launch-nautilus`, `omarchy-capture-screenshot`, `hyprpicker -a`,
+  `omarchy-menu summon setup` / `style.font` / `system`, `omarchy-restart-shell`
+  and `omarchy-system-lock`. `nautilus` is no longer hard-coded.
+- Both the root card and every submenu are scrollable `Flickable`s capped to the
+  screen height, so large fonts and long menus never clip.
+- Rendered rows use `Style.menuFontFamily` and `Style.fontBaseSize` from PR #1
+  by @jotenakis2 (font and text-size scaling kept).
+
+### Fixed
+
+- Rows were drawn in a hard-coded `"Liberation Sans"`, so the menu ignored the
+  font Omarchy is configured with. They now follow `Style.menuFontFamily` (which
+  honours `omarchy font set` and `OMARCHY_MENU_FONT`).
 - The installer is documented as `./install.sh` from a checkout instead of
   piping a remote script into a shell, so the marketplace security baseline no
   longer sees a download-and-execute install path.
@@ -41,4 +81,5 @@ First public release.
 - CI workflow running `shellcheck` and validating the plugin manifest contract.
 - English and Persian documentation.
 
+[2.0.0]: https://github.com/shayanshahravi/OmaClick/releases/tag/v2.0.0
 [1.0.0]: https://github.com/shayanshahravi/OmaClick/releases/tag/v1.0.0
