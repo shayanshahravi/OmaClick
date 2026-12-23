@@ -13,6 +13,10 @@ import "config/MenuEntries.js" as MenuEntries
 // submenus, keyboard navigation, live-reloaded user config and bundled
 // translations.
 //
+// The overlay is one fullscreen transparent PanelWindow per screen. The main
+// card and the submenu card are child items positioned with x/y, so the
+// Wayland surface never resizes while submenus open and close.
+//
 // Only real Omarchy 4.0.6 shell APIs are used (Commons.Color/Style/Border/Util,
 // qs.Ui.BorderSurface). qs.Commons.Translations is intentionally not used.
 Item {
@@ -42,7 +46,7 @@ Item {
   readonly property int cardWidth: Commons.Style.space(236)
   readonly property int cardPadding: Commons.Style.space(6)
   readonly property int rowSpacing: 1
-  readonly property int submenuGap: Commons.Style.space(2)
+  readonly property int submenuGap: Math.max(Commons.Style.space(2), 4)
   readonly property int edgeMargin: Commons.Style.space(8)
   readonly property int barHeight: Commons.Style.barToken("size-horizontal", 26)
   readonly property int topSafe: root.barHeight + root.edgeMargin
@@ -57,17 +61,18 @@ Item {
   property var translations: ({})
   property string resolvedLanguage: "en"
 
-  // Normalized root entries, and the stack of open cards:
-  //   menuChain[k]     entries shown in card k (menuChain[0] is the root)
-  //   parentRows[k]    row index in card k-1 that opened card k (k >= 1)
-  //   selectedChain[k] selected row index in card k
+  // Normalized root entries and the two-card state:
+  //   entries              rows of the main card
+  //   selectedIndex        highlighted row in the main card
+  //   activeSubmenuIndex   main row whose submenu is open (-1 if none)
+  //   submenuEntries       rows of the open submenu
+  //   submenuSelected      highlighted row in the submenu
   property var entries: []
-  property var menuChain: []
-  property var parentRows: []
-  property var selectedChain: []
-
-  property int hoverPendingDepth: -1
-  property int hoverPendingIndex: -1
+  property int selectedIndex: -1
+  property int activeSubmenuIndex: -1
+  property var submenuEntries: []
+  property int submenuSelected: -1
+  property int pendingSubmenuIndex: -1
   property var pendingRightClick: null
 
   readonly property bool isRtl: root.resolvedLanguage === "fa"
@@ -98,11 +103,21 @@ Item {
     onLoadFailed: root.applyTranslations(root.resolvedLanguage, "")
   }
 
+  // Opens a submenu after a short hover dwell.
   Timer {
-    id: submenuTimer
+    id: hoverOpenTimer
     interval: 120
     repeat: false
-    onTriggered: root.commitHover()
+    onTriggered: root.openPendingSubmenu()
+  }
+
+  // Closes an open submenu after the pointer left the parent row, the submenu
+  // card and the bridge area.
+  Timer {
+    id: hoverCloseTimer
+    interval: 220
+    repeat: false
+    onTriggered: root.closeSubmenu()
   }
 
   // Delays the menu open by the double-click window only when the user
@@ -199,10 +214,13 @@ Item {
       ? root.userConfig.entries
       : MenuEntries.entries
     root.entries = root.normalizeEntries(source)
-    root.menuChain = [root.entries]
-    root.parentRows = [-1]
-    root.selectedChain = [root.firstSelectable(root.entries)]
-    root.cancelHover()
+    root.selectedIndex = root.firstSelectable(root.entries)
+    root.activeSubmenuIndex = -1
+    root.submenuEntries = []
+    root.submenuSelected = -1
+    root.pendingSubmenuIndex = -1
+    hoverOpenTimer.stop()
+    hoverCloseTimer.stop()
     root.pendingRightClick = null
     rightClickTimer.stop()
   }
@@ -239,110 +257,126 @@ Item {
     return root.firstSelectable(entries)
   }
 
-  function entryListAt(depth) {
-    return depth >= 0 && depth < root.menuChain.length ? root.menuChain[depth] : []
-  }
-
-  function selectedAt(depth) {
-    if (depth < 0 || depth >= root.menuChain.length) return -1
-    if (depth < root.menuChain.length - 1) {
-      return depth + 1 < root.parentRows.length ? root.parentRows[depth + 1] : -1
-    }
-    return depth < root.selectedChain.length ? root.selectedChain[depth] : -1
-  }
-
-  function setSelected(depth, index) {
-    if (depth < 0 || depth >= root.selectedChain.length) return
-    var selected = root.selectedChain.slice()
-    selected[depth] = index
-    root.selectedChain = selected
-  }
-
-  function truncateChain(length) {
-    if (length < 1) length = 1
-    if (length >= root.menuChain.length) return
-    root.menuChain = root.menuChain.slice(0, length)
-    root.parentRows = root.parentRows.slice(0, length)
-    var selected = root.selectedChain.slice(0, length)
-    while (selected.length < length) selected.push(-1)
-    root.selectedChain = selected
-  }
-
-  function openSubmenu(depth, rowIndex) {
-    var entries = root.menuChain[depth]
-    var entry = entries ? entries[rowIndex] : null
+  // ------------------------------------------------------------ submenu state
+  function showSubmenu(rowIndex) {
+    var entry = root.isSelectable(root.entries, rowIndex) ? root.entries[rowIndex] : null
     if (!entry || !entry.hasChildren) return
-    root.cancelHover()
-    root.menuChain = root.menuChain.slice(0, depth + 1).concat([entry.children])
-    root.parentRows = root.parentRows.slice(0, depth + 1).concat([rowIndex])
-    var selected = root.selectedChain.slice(0, depth + 1)
-    selected[depth] = rowIndex
-    selected.push(root.firstSelectable(entry.children))
-    root.selectedChain = selected
+    hoverOpenTimer.stop()
+    root.pendingSubmenuIndex = -1
+    root.activeSubmenuIndex = rowIndex
+    root.submenuEntries = entry.children
+    root.submenuSelected = root.firstSelectable(entry.children)
+  }
+
+  function openPendingSubmenu() {
+    var rowIndex = root.pendingSubmenuIndex
+    root.pendingSubmenuIndex = -1
+    if (!root.menuOpen || rowIndex < 0) return
+    if (rowIndex === root.activeSubmenuIndex) return
+    root.showSubmenu(rowIndex)
   }
 
   function closeSubmenu() {
-    if (root.menuChain.length <= 1) return false
-    var depth = root.menuChain.length - 2
-    var parentRow = root.parentRows[root.parentRows.length - 1]
-    root.menuChain = root.menuChain.slice(0, depth + 1)
-    root.parentRows = root.parentRows.slice(0, depth + 1)
-    var selected = root.selectedChain.slice(0, depth + 1)
-    selected[depth] = parentRow
-    root.selectedChain = selected
-    root.cancelHover()
+    if (root.activeSubmenuIndex < 0) return false
+    var rowIndex = root.activeSubmenuIndex
+    hoverOpenTimer.stop()
+    root.pendingSubmenuIndex = -1
+    root.activeSubmenuIndex = -1
+    root.submenuEntries = []
+    root.submenuSelected = -1
+    root.selectedIndex = rowIndex
     return true
   }
 
-  // ------------------------------------------------------------ pointer
-  function cancelHover() {
-    submenuTimer.stop()
-    root.hoverPendingDepth = -1
-    root.hoverPendingIndex = -1
+  function scheduleSubmenuClose(delay) {
+    if (root.activeSubmenuIndex < 0) return
+    hoverCloseTimer.interval = delay
+    hoverCloseTimer.restart()
   }
 
-  function handleHover(depth, rowIndex) {
+  // ------------------------------------------------------------ pointer
+  function handleRowHover(rowIndex) {
     if (!root.menuOpen) return
-    if (depth < 0 || depth >= root.menuChain.length) return
-    var entries = root.menuChain[depth]
-    if (!root.isSelectable(entries, rowIndex)) return
-    if (depth < root.menuChain.length - 1) root.truncateChain(depth + 1)
-    root.setSelected(depth, rowIndex)
-    var entry = entries[rowIndex]
+    if (!root.isSelectable(root.entries, rowIndex)) return
+    hoverCloseTimer.stop()
+    root.selectedIndex = rowIndex
+    var entry = root.entries[rowIndex]
     if (entry.hasChildren) {
-      if (root.menuChain.length === depth + 1) {
-        root.hoverPendingDepth = depth
-        root.hoverPendingIndex = rowIndex
-        submenuTimer.restart()
+      // Hovering the parent of the already open submenu must never reopen it.
+      if (root.activeSubmenuIndex === rowIndex) {
+        hoverOpenTimer.stop()
+        root.pendingSubmenuIndex = -1
+        return
+      }
+      if (root.activeSubmenuIndex >= 0) {
+        root.showSubmenu(rowIndex)
       } else {
-        root.cancelHover()
+        hoverOpenTimer.stop()
+        root.pendingSubmenuIndex = rowIndex
+        hoverOpenTimer.restart()
       }
     } else {
-      root.cancelHover()
-      if (root.menuChain.length > depth + 1) root.truncateChain(depth + 1)
+      hoverOpenTimer.stop()
+      root.pendingSubmenuIndex = -1
+      if (root.activeSubmenuIndex >= 0) root.scheduleSubmenuClose(150)
     }
   }
 
-  function commitHover() {
-    var depth = root.hoverPendingDepth
-    var index = root.hoverPendingIndex
-    root.hoverPendingDepth = -1
-    root.hoverPendingIndex = -1
-    if (depth < 0 || index < 0 || depth >= root.menuChain.length) return
-    root.openSubmenu(depth, index)
+  function handleRowExit(rowIndex) {
+    if (!root.menuOpen) return
+    if (root.activeSubmenuIndex === rowIndex) root.scheduleSubmenuClose(220)
   }
 
-  function activate(depth, rowIndex) {
+  function handleMainCardExit() {
+    if (root.activeSubmenuIndex >= 0) root.scheduleSubmenuClose(220)
+  }
+
+  function handleSubmenuHover(rowIndex) {
+    if (!root.menuOpen || root.activeSubmenuIndex < 0) return
+    if (!root.isSelectable(root.submenuEntries, rowIndex)) return
+    hoverCloseTimer.stop()
+    root.submenuSelected = rowIndex
+  }
+
+  function handleSubmenuCardHover() {
+    hoverCloseTimer.stop()
+    hoverOpenTimer.stop()
+    root.pendingSubmenuIndex = -1
+  }
+
+  function handleSubmenuCardExit() {
+    if (root.activeSubmenuIndex >= 0) root.scheduleSubmenuClose(220)
+  }
+
+  function handleBridgeHover() {
+    hoverCloseTimer.stop()
+    hoverOpenTimer.stop()
+    root.pendingSubmenuIndex = -1
+  }
+
+  function cancelHover() {
+    hoverOpenTimer.stop()
+    hoverCloseTimer.stop()
+    root.pendingSubmenuIndex = -1
+  }
+
+  function activateMain(rowIndex) {
     if (!root.menuOpen) return
-    if (depth < 0 || depth >= root.menuChain.length) return
-    if (depth < root.menuChain.length - 1) root.truncateChain(depth + 1)
-    var entries = root.menuChain[depth]
-    if (!root.isSelectable(entries, rowIndex)) return
+    if (!root.isSelectable(root.entries, rowIndex)) return
     root.cancelHover()
-    root.setSelected(depth, rowIndex)
-    var entry = entries[rowIndex]
-    if (entry.hasChildren) root.openSubmenu(depth, rowIndex)
+    root.selectedIndex = rowIndex
+    var entry = root.entries[rowIndex]
+    if (entry.hasChildren) root.showSubmenu(rowIndex)
     else root.runEntry(entry)
+  }
+
+  function activateSubmenu(rowIndex) {
+    if (!root.menuOpen || root.activeSubmenuIndex < 0) return
+    if (!root.isSelectable(root.submenuEntries, rowIndex)) return
+    root.cancelHover()
+    root.submenuSelected = rowIndex
+    var entry = root.submenuEntries[rowIndex]
+    if (!entry.hasChildren) root.runEntry(entry)
   }
 
   function executeCommand(command) {
@@ -374,34 +408,38 @@ Item {
 
   // ------------------------------------------------------------ keyboard
   function navigate(delta) {
-    var depth = root.menuChain.length - 1
-    var entries = root.menuChain[depth]
-    var next = root.stepSelection(entries, root.selectedChain[depth], delta)
-    if (next >= 0) root.setSelected(depth, next)
+    if (root.activeSubmenuIndex >= 0) {
+      var nextSub = root.stepSelection(root.submenuEntries, root.submenuSelected, delta)
+      if (nextSub >= 0) root.submenuSelected = nextSub
+    } else {
+      var nextMain = root.stepSelection(root.entries, root.selectedIndex, delta)
+      if (nextMain >= 0) root.selectedIndex = nextMain
+    }
     root.cancelHover()
   }
 
   function jump(edge) {
-    var depth = root.menuChain.length - 1
-    var entries = root.menuChain[depth]
-    var next = root.edgeSelectable(entries, edge)
-    if (next >= 0) root.setSelected(depth, next)
+    if (root.activeSubmenuIndex >= 0) {
+      var sub = root.edgeSelectable(root.submenuEntries, edge)
+      if (sub >= 0) root.submenuSelected = sub
+    } else {
+      var main = root.edgeSelectable(root.entries, edge)
+      if (main >= 0) root.selectedIndex = main
+    }
     root.cancelHover()
   }
 
   function activateSelected() {
-    var depth = root.menuChain.length - 1
-    root.activate(depth, root.selectedChain[depth])
+    if (root.activeSubmenuIndex >= 0) root.activateSubmenu(root.submenuSelected)
+    else root.activateMain(root.selectedIndex)
   }
 
   function moveLevel(forward) {
-    var depth = root.menuChain.length - 1
     root.cancelHover()
     if (forward) {
-      var entries = root.menuChain[depth]
-      var index = root.selectedChain[depth]
-      var entry = root.isSelectable(entries, index) ? entries[index] : null
-      if (entry && entry.hasChildren) root.openSubmenu(depth, index)
+      if (root.activeSubmenuIndex >= 0) return
+      var entry = root.isSelectable(root.entries, root.selectedIndex) ? root.entries[root.selectedIndex] : null
+      if (entry && entry.hasChildren) root.showSubmenu(root.selectedIndex)
       return
     }
     root.closeSubmenu()
@@ -416,10 +454,13 @@ Item {
     root.menuScreen = screen
     root.menuX = Math.round(x)
     root.menuY = Math.round(y)
-    root.menuChain = [root.entries]
-    root.parentRows = [-1]
-    root.selectedChain = [root.firstSelectable(root.entries)]
-    root.cancelHover()
+    root.selectedIndex = root.firstSelectable(root.entries)
+    root.activeSubmenuIndex = -1
+    root.submenuEntries = []
+    root.submenuSelected = -1
+    root.pendingSubmenuIndex = -1
+    hoverOpenTimer.stop()
+    hoverCloseTimer.stop()
     root.pendingRightClick = null
     rightClickTimer.stop()
     root.menuOpen = true
@@ -427,6 +468,9 @@ Item {
 
   function closeMenu() {
     root.menuOpen = false
+    root.activeSubmenuIndex = -1
+    root.submenuEntries = []
+    root.submenuSelected = -1
     root.cancelHover()
     root.pendingRightClick = null
     rightClickTimer.stop()
@@ -462,64 +506,51 @@ Item {
     var margin = root.edgeMargin
     var top = root.topSafe
     var maxCardHeight = Math.max(root.rowHeight + root.cardPadding * 2, screenH - top - margin)
-    var chain = root.menuChain
-    var cards = []
-    var prevX = margin
-    var prevY = top
-    for (var k = 0; k < chain.length; k++) {
-      var entries = chain[k]
-      var height = Math.min(root.contentHeight(entries), maxCardHeight)
-      var cardX = margin
-      var cardY = top
-      if (k === 0) {
-        cardX = root.clampValue(root.menuX, margin, screenW - margin - width)
-        cardY = root.menuY
-        if (cardY + height > screenH - margin) cardY = cardY - height
-        cardY = root.clampValue(cardY, top, screenH - margin - height)
+
+    var mainH = Math.min(root.contentHeight(root.entries), maxCardHeight)
+    var mainX = root.clampValue(root.menuX, margin, screenW - margin - width)
+    var mainY = root.menuY
+    if (mainY + mainH > screenH - margin) mainY = mainY - mainH
+    mainY = root.clampValue(mainY, top, screenH - margin - mainH)
+    var main = { x: Math.round(mainX), y: Math.round(mainY), w: width, h: Math.max(1, Math.round(mainH)) }
+
+    var sub = null
+    var hasSub = root.activeSubmenuIndex >= 0 && root.activeSubmenuIndex < root.entries.length
+      && root.entries[root.activeSubmenuIndex].hasChildren
+    if (hasSub) {
+      var subH = Math.min(root.contentHeight(root.submenuEntries), maxCardHeight)
+      var offset = root.rowOffset(root.entries, root.activeSubmenuIndex) - root.cardPadding
+      var subY = root.clampValue(Math.round(main.y + offset), top, screenH - margin - subH)
+      var preferred = root.isRtl ? main.x - width - root.submenuGap : main.x + main.w + root.submenuGap
+      var opposite = root.isRtl ? main.x + main.w + root.submenuGap : main.x - width - root.submenuGap
+      var fits = preferred >= margin && preferred + width <= screenW - margin
+      var subX = root.clampValue(Math.round(fits ? preferred : opposite), margin, screenW - margin - width)
+      sub = { x: subX, y: subY, w: width, h: Math.max(1, Math.round(subH)) }
+    }
+
+    var bridge = null
+    if (sub) {
+      var rowY = main.y + root.rowOffset(root.entries, root.activeSubmenuIndex)
+      var bridgeTop = Math.min(sub.y, rowY)
+      var bridgeBottom = Math.max(sub.y + sub.h, rowY + root.rowHeight)
+      var bridgeX
+      var bridgeW
+      if (root.isRtl) {
+        bridgeX = sub.x + sub.w - 3
+        bridgeW = main.x + 3 - bridgeX
       } else {
-        var parentRow = k < root.parentRows.length ? root.parentRows[k] : 0
-        var offset = root.rowOffset(chain[k - 1], parentRow) - root.cardPadding
-        cardY = root.clampValue(Math.round(prevY + offset), top, screenH - margin - height)
-        var preferred = root.isRtl ? prevX - width - root.submenuGap : prevX + width + root.submenuGap
-        var opposite = root.isRtl ? prevX + width + root.submenuGap : prevX - width - root.submenuGap
-        var fits = preferred >= margin && preferred + width <= screenW - margin
-        cardX = root.clampValue(Math.round(fits ? preferred : opposite), margin, screenW - margin - width)
+        bridgeX = main.x + main.w - 3
+        bridgeW = sub.x + 3 - bridgeX
       }
-      cards.push({
-        entries: entries,
-        depth: k,
-        x: cardX,
-        y: cardY,
-        w: width,
-        h: height,
-        selectedIndex: root.selectedAt(k)
-      })
-      prevX = cardX
-      prevY = cardY
+      bridge = {
+        x: Math.round(bridgeX),
+        y: Math.round(bridgeTop),
+        w: Math.max(4, Math.round(bridgeW)),
+        h: Math.max(1, Math.round(bridgeBottom - bridgeTop))
+      }
     }
 
-    var minX = cards.length > 0 ? cards[0].x : margin
-    var minY = cards.length > 0 ? cards[0].y : top
-    var maxX = minX + width
-    var maxY = minY + root.rowHeight
-    for (var c = 0; c < cards.length; c++) {
-      minX = Math.min(minX, cards[c].x)
-      minY = Math.min(minY, cards[c].y)
-      maxX = Math.max(maxX, cards[c].x + cards[c].w)
-      maxY = Math.max(maxY, cards[c].y + cards[c].h)
-    }
-    return {
-      cards: cards,
-      x: Math.round(minX),
-      y: Math.round(minY),
-      w: Math.max(1, Math.round(maxX - minX)),
-      h: Math.max(1, Math.round(maxY - minY))
-    }
-  }
-
-  function cardGeometryAt(layout, depth) {
-    if (layout && layout.cards && depth >= 0 && depth < layout.cards.length) return layout.cards[depth]
-    return { x: root.edgeMargin, y: root.topSafe, w: root.cardWidth, h: root.rowHeight }
+    return { main: main, sub: sub, bridge: bridge }
   }
 
   // ------------------------------------------------------------ surfaces
@@ -585,15 +616,11 @@ Item {
 
       readonly property var layout: root.computeLayout(menuWindow.modelData.width, menuWindow.modelData.height)
 
+      // Always fullscreen and transparent: no implicit size, margins or
+      // surface resize when a submenu opens or closes.
       screen: menuWindow.modelData
       visible: root.menuOpen && root.menuScreen === menuWindow.modelData
-      anchors { top: true; left: true }
-      margins {
-        top: Math.round(menuWindow.layout.y)
-        left: Math.round(menuWindow.layout.x)
-      }
-      implicitWidth: Math.max(1, Math.round(menuWindow.layout.w))
-      implicitHeight: Math.max(1, Math.round(menuWindow.layout.h))
+      anchors { top: true; bottom: true; left: true; right: true }
       color: "transparent"
       WlrLayershell.namespace: "omaclick-desktop-menu"
       WlrLayershell.layer: WlrLayer.Overlay
@@ -608,6 +635,31 @@ Item {
         active: menuWindow.visible
         windows: [menuWindow]
         onCleared: root.closeMenu()
+      }
+
+      // Click outside the cards closes the menu.
+      MouseArea {
+        id: outsideCloser
+        anchors.fill: menuWindow.contentItem
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: function(mouse) {
+          root.closeMenu()
+          mouse.accepted = true
+        }
+      }
+
+      // Invisible bridge across the gap between the main card and the submenu
+      // card so diagonal pointer travel never closes the submenu.
+      MouseArea {
+        id: gapBridge
+        visible: menuWindow.layout.bridge !== null
+        x: menuWindow.layout.bridge ? menuWindow.layout.bridge.x : 0
+        y: menuWindow.layout.bridge ? menuWindow.layout.bridge.y : 0
+        width: menuWindow.layout.bridge ? menuWindow.layout.bridge.w : 1
+        height: menuWindow.layout.bridge ? menuWindow.layout.bridge.h : 1
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: true
+        onEntered: root.handleBridgeHover()
       }
 
       Item {
@@ -653,41 +705,68 @@ Item {
           }
         }
 
-        Repeater {
-          model: root.menuChain.length
+        MenuCard {
+          id: mainCard
 
-          delegate: MenuCard {
-            id: menuCard
+          x: menuWindow.layout.main.x
+          y: menuWindow.layout.main.y
+          width: menuWindow.layout.main.w
+          height: menuWindow.layout.main.h
 
-            required property int index
+          entries: root.entries
+          selectedIndex: root.selectedIndex
+          rtl: root.isRtl
+          fontFamily: root.fontFamily
+          iconFamily: root.iconFallbackFamily
+          fontSize: root.fontSize
+          iconSize: root.iconSize
+          rowHeight: root.rowHeight
+          separatorHeight: root.separatorHeight
+          rowSpacing: root.rowSpacing
+          cardPadding: root.cardPadding
 
-            readonly property var geometry: root.cardGeometryAt(menuWindow.layout, menuCard.index)
-
-            x: Math.round(menuCard.geometry.x - menuWindow.layout.x)
-            y: Math.round(menuCard.geometry.y - menuWindow.layout.y)
-            width: root.cardWidth
-            height: Math.max(1, Math.round(menuCard.geometry.h))
-            z: menuCard.index
-
-            entries: root.entryListAt(menuCard.index)
-            selectedIndex: root.selectedAt(menuCard.index)
-            rtl: root.isRtl
-            fontFamily: root.fontFamily
-            iconFamily: root.iconFallbackFamily
-            fontSize: root.fontSize
-            iconSize: root.iconSize
-            rowHeight: root.rowHeight
-            separatorHeight: root.separatorHeight
-            rowSpacing: root.rowSpacing
-            cardPadding: root.cardPadding
-
-            onRowHovered: function(rowIndex) {
-              root.handleHover(menuCard.index, rowIndex)
-            }
-            onRowClicked: function(rowIndex) {
-              root.activate(menuCard.index, rowIndex)
-            }
+          onRowHovered: function(rowIndex) {
+            root.handleRowHover(rowIndex)
           }
+          onRowExited: function(rowIndex) {
+            root.handleRowExit(rowIndex)
+          }
+          onRowClicked: function(rowIndex) {
+            root.activateMain(rowIndex)
+          }
+          onCardExited: root.handleMainCardExit()
+        }
+
+        MenuCard {
+          id: submenuCard
+
+          visible: menuWindow.layout.sub !== null
+          x: menuWindow.layout.sub ? menuWindow.layout.sub.x : 0
+          y: menuWindow.layout.sub ? menuWindow.layout.sub.y : 0
+          width: menuWindow.layout.sub ? menuWindow.layout.sub.w : root.cardWidth
+          height: menuWindow.layout.sub ? menuWindow.layout.sub.h : 1
+          z: 1
+
+          entries: root.submenuEntries
+          selectedIndex: root.submenuSelected
+          rtl: root.isRtl
+          fontFamily: root.fontFamily
+          iconFamily: root.iconFallbackFamily
+          fontSize: root.fontSize
+          iconSize: root.iconSize
+          rowHeight: root.rowHeight
+          separatorHeight: root.separatorHeight
+          rowSpacing: root.rowSpacing
+          cardPadding: root.cardPadding
+
+          onRowHovered: function(rowIndex) {
+            root.handleSubmenuHover(rowIndex)
+          }
+          onRowClicked: function(rowIndex) {
+            root.activateSubmenu(rowIndex)
+          }
+          onCardHovered: root.handleSubmenuCardHover()
+          onCardExited: root.handleSubmenuCardExit()
         }
       }
     }

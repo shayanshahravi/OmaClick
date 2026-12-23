@@ -36,7 +36,18 @@ BorderSurface {
   readonly property int hintSize: Math.max(1, Commons.Style.fontBaseSize - Commons.Style.space(1))
 
   signal rowHovered(int index)
+  signal rowExited(int index)
   signal rowClicked(int index)
+  signal cardHovered()
+  signal cardExited()
+
+  HoverHandler {
+    id: cardHover
+    onHoveredChanged: {
+      if (cardHover.hovered) card.cardHovered()
+      else card.cardExited()
+    }
+  }
 
   LayoutMirroring.enabled: card.rtl
   LayoutMirroring.childrenInherit: true
@@ -204,6 +215,7 @@ BorderSurface {
             cursorShape: Qt.PointingHandCursor
             onClicked: card.rowClicked(row.index)
             onEntered: card.rowHovered(row.index)
+            onExited: card.rowExited(row.index)
           }
         }
       }
