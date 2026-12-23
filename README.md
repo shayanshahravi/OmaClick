@@ -9,7 +9,7 @@ puts a real context menu there — terminal, files, appearance, capture, system
 and an Edit Menu row — with nested submenus, drawn in Omarchy's own menu
 styling so it looks like part of the shell.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Lint](https://github.com/shayanshahravi/OmaClick/actions/workflows/lint.yml/badge.svg)](https://github.com/shayanshahravi/OmaClick/actions/workflows/lint.yml)
 [![Omarchy compatible](https://img.shields.io/badge/Omarchy-Quattro-1f6feb.svg)](https://omarchy.org)
 [![Release](https://img.shields.io/github/v/release/shayanshahravi/OmaClick?color=green)](https://github.com/shayanshahravi/OmaClick/releases)
@@ -20,8 +20,11 @@ styling so it looks like part of the shell.
 
 - **Right-click anywhere on the desktop** to open the menu at the pointer.
 - **Nested submenus**: hover a parent row (120 ms delay), click it, or use the
-  arrow keys. A submenu flips to the opposite side of the parent card when
-  there is not enough room, and never leaves the screen or covers the top bar.
+  arrow keys. The submenu stays open while the pointer crosses the gap to it and
+  closes 220 ms after leaving both the parent row and the submenu; hovering a
+  plain row closes an older submenu after 150 ms. A submenu flips to the opposite
+  side of the parent card when there is not enough room, and never leaves the
+  screen or covers the top bar.
 - **Scrollable cards**: every card is a capped `Flickable`, so long menus and
   large text sizes (`omarchy display text size`) never clip.
 - **Keyboard-first**: `Up`/`Down` (skipping separators), `Home`/`End`,
@@ -32,8 +35,9 @@ styling so it looks like part of the shell.
   `Style.menuFontFamily` at `Style.fontBaseSize` (honours `omarchy font set`,
   `OMARCHY_MENU_FONT` and text size).
 - **Live user config**: `~/.config/omarchy/extensions/omaclick.json` is watched;
-  saving it updates the open menu immediately. Missing or invalid JSON falls
-  back to the built-in defaults without crashing.
+  saving it updates the open menu immediately. It lives outside the plugin
+  folder, so `omarchy plugin update` never touches it. Missing or invalid JSON
+  falls back to the built-in defaults without crashing.
 - **`Edit Menu…`**: creates the user config from `config/omaclick.example.json`
   when missing and opens it in `$VISUAL`, `$EDITOR`, the Omarchy editor launcher
   or `xdg-open`.
@@ -148,7 +152,8 @@ children, OmaClick ignores it and falls back to the built-in layout from
 [`config/MenuEntries.js`](config/MenuEntries.js). Commands run detached through
 `Util.execDetached`, as your user with your environment.
 
-To change the built-in defaults for everyone, edit `config/MenuEntries.js`.
+The user config above is the supported way to customise the menu;
+`config/MenuEntries.js` only holds the built-in fallback defaults.
 
 ## Uninstall
 
@@ -173,9 +178,10 @@ OmaClick is a `service`-kind plugin: `Service.qml` is loaded into the running
 - A transparent full-screen surface on the **bottom** layer, created after the
   wallpaper surface, receives pointer input on the bare desktop without covering
   windows or bottom-layer widgets.
-- An **overlay** surface sized to the bounding box of the open cards draws the
-  main menu and its submenu chain (`MenuCard.qml`), and holds a focus grab so
-  outside clicks and `Esc` dismiss it.
+- One **fullscreen transparent overlay** surface per screen draws the main
+  card and the submenu card (`MenuCard.qml`) as child items placed with `x`/`y`,
+  so the Wayland surface never resizes when a submenu opens or closes. It holds
+  a focus grab so outside clicks and `Esc` dismiss it.
 - Layout math clamps every card inside the screen, keeps them below the top bar
   and flips submenus when the preferred side is full.
 
@@ -184,4 +190,7 @@ configuration.
 
 ## License
 
-[MIT](LICENSE) © Shayan Shahravi
+[GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE)
+© Shayan Shahravi. See [NOTICE](NOTICE): earlier releases (v1.0.0) and the
+contribution in PR #1 by @jotenakis2 were received under the MIT License, and
+that attribution is kept.

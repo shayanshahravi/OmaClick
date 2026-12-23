@@ -4,7 +4,7 @@
   "name": "OmaClick",
   "version": "2.0.0",
   "author": "Shayan Shahravi",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/shayanshahravi/OmaClick",
   "description": "Windows-style right-click context menu on the Omarchy desktop with nested submenus, keyboard navigation, live-reloaded user config, and English, Persian (RTL) and French translations.",
   "kinds": ["service"],

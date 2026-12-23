@@ -36,6 +36,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **License changed to `GPL-3.0-or-later`** (GNU General Public License v3.0 or
+  later) from v2.0.0 onward. The full GPLv3 text is in `LICENSE`. Earlier
+  releases (v1.0.0) and the PR #1 contribution by @jotenakis2 were received
+  under MIT; their attribution and MIT notice are kept in `NOTICE` and
+  `CHANGELOG.md`.
+- `preview.png` refreshed with a clean 16:9 screenshot of v2.0.0 showing the
+  main card and the open `System` submenu.
+- Hover state machine reworked: an open submenu no longer reopens when the
+  pointer re-enters its parent row, closes 220 ms after leaving both the parent
+  row and the submenu card, and keeps an invisible bridge over the gap between
+  the cards. Hovering a plain row closes an older submenu after 150 ms;
+  switching parent rows swaps the submenu directly.
 - All QML now uses `Commons.Color`, `Commons.Style`, `Commons.Border` and
   `Commons.Util` with the real Omarchy 4.0.6 APIs; the `Color` type clash that
   produced 14 `qmllint` warnings is gone.
@@ -53,6 +65,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Submenu open/close produced a gray, sharp-cornered rectangle behind the cards
+  because the overlay surface was resized and moved on every submenu change. The
+  overlay is now one fullscreen transparent `PanelWindow` per screen with the
+  main and submenu cards placed as child items using `x`/`y`; the Wayland
+  surface never resizes.
+- Holding the pointer on a row with a submenu made the submenu flicker open and
+  closed about three times per second. The new hover timers and card/bridge
+  tracking remove the flicker; keyboard navigation is unchanged.
+- `Keys.onHomePressed` and `Keys.onEndPressed` are not valid Qt Quick signals
+  and failed at load time. `Home` and `End` are now handled in
+  `Keys.onPressed` through `Qt.Key_Home` and `Qt.Key_End`.
 - Rows were drawn in a hard-coded `"Liberation Sans"`, so the menu ignored the
   font Omarchy is configured with. They now follow `Style.menuFontFamily` (which
   honours `omarchy font set` and `OMARCHY_MENU_FONT`).
