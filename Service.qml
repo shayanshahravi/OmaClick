@@ -635,14 +635,6 @@ Item {
           root.navigate(1)
           event.accepted = true
         }
-        Keys.onHomePressed: function(event) {
-          root.jump(false)
-          event.accepted = true
-        }
-        Keys.onEndPressed: function(event) {
-          root.jump(true)
-          event.accepted = true
-        }
         Keys.onRightPressed: function(event) {
           root.moveLevel(!root.isRtl)
           event.accepted = true
@@ -650,6 +642,15 @@ Item {
         Keys.onLeftPressed: function(event) {
           root.moveLevel(root.isRtl)
           event.accepted = true
+        }
+        Keys.onPressed: function(event) {
+          if (event.key === Qt.Key_Home) {
+            root.jump(false)
+            event.accepted = true
+          } else if (event.key === Qt.Key_End) {
+            root.jump(true)
+            event.accepted = true
+          }
         }
 
         Repeater {
