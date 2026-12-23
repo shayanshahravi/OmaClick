@@ -1,0 +1,96 @@
+{
+  "language": "auto",
+  "gestures": {
+    "doubleLeftClickCommand": "background=$(omarchy-theme-bg-switcher); [[ -n $background ]] && omarchy-theme-bg-set \"$background\"",
+    "enableDoubleRightClick": false,
+    "doubleRightClickCommand": "theme=$(omarchy-theme-switcher); [[ -n $theme ]] && omarchy-theme-set \"$theme\" >/dev/null 2>&1 &"
+  },
+  "entries": [
+    { "key": "menu.terminal", "label": "Terminal", "icon": "", "command": "omarchy-launch-terminal" },
+    { "key": "menu.files", "label": "Files", "icon": "", "command": "omarchy-launch-nautilus" },
+    { "separator": true },
+    {
+      "key": "menu.appearance",
+      "label": "Appearance",
+      "icon": "",
+      "children": [
+        {
+          "key": "menu.appearance.wallpaper",
+          "label": "Next Wallpaper",
+          "icon": "",
+          "command": "background=$(omarchy-theme-bg-switcher); [[ -n $background ]] && omarchy-theme-bg-set \"$background\""
+        },
+        {
+          "key": "menu.appearance.theme",
+          "label": "Select Theme",
+          "icon": "",
+          "command": "theme=$(omarchy-theme-switcher); [[ -n $theme ]] && omarchy-theme-set \"$theme\" >/dev/null 2>&1 &"
+        },
+        {
+          "key": "menu.appearance.font",
+          "label": "Select Font",
+          "icon": "",
+          "command": "omarchy-menu summon style.font"
+        }
+      ]
+    },
+    {
+      "key": "menu.capture",
+      "label": "Capture",
+      "icon": "",
+      "children": [
+        {
+          "key": "menu.capture.screenshot_area",
+          "label": "Screenshot Area",
+          "icon": "",
+          "command": "omarchy-capture-screenshot region"
+        },
+        {
+          "key": "menu.capture.screenshot_full",
+          "label": "Screenshot Full",
+          "icon": "",
+          "command": "omarchy-capture-screenshot fullscreen"
+        },
+        {
+          "key": "menu.capture.color_picker",
+          "label": "Color Picker",
+          "icon": "",
+          "command": "hyprpicker -a"
+        }
+      ]
+    },
+    {
+      "key": "menu.system",
+      "label": "System",
+      "icon": "",
+      "children": [
+        {
+          "key": "menu.system.settings",
+          "label": "Settings",
+          "icon": "",
+          "command": "omarchy-menu summon setup"
+        },
+        {
+          "key": "menu.system.reload_shell",
+          "label": "Reload Shell",
+          "icon": "",
+          "command": "omarchy-restart-shell"
+        },
+        {
+          "key": "menu.system.lock",
+          "label": "Lock Screen",
+          "icon": "",
+          "command": "omarchy-system-lock"
+        },
+        {
+          "key": "menu.system.power",
+          "label": "Power Menu",
+          "icon": "",
+          "command": "omarchy-menu summon system"
+        }
+      ]
+    },
+    { "separator": true },
+    { "key": "menu.edit_menu", "label": "Edit Menu…", "icon": "", "editMenu": true }
+  ]
+}

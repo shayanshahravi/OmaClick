@@ -1,0 +1,18 @@
+{
+  "menu.terminal": "Terminal",
+  "menu.files": "Files",
+  "menu.appearance": "Appearance",
+  "menu.appearance.wallpaper": "Next Wallpaper",
+  "menu.appearance.theme": "Select Theme",
+  "menu.appearance.font": "Select Font",
+  "menu.capture": "Capture",
+  "menu.capture.screenshot_area": "Screenshot Area",
+  "menu.capture.screenshot_full": "Screenshot Full",
+  "menu.capture.color_picker": "Color Picker",
+  "menu.system": "System",
+  "menu.system.settings": "Settings",
+  "menu.system.reload_shell": "Reload Shell",
+  "menu.system.lock": "Lock Screen",
+  "menu.system.power": "Power Menu",
+  "menu.edit_menu": "Edit Menu…"
+}

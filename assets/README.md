@@ -20,8 +20,13 @@ To refresh it after a UI change:
 
 3. Save/overwrite `preview.png` in the repository root.
 
-Guidelines: PNG, roughly 16:9 if you capture the whole screen, under 1 MB, no
-personal files or window titles visible.
+Guidelines: PNG, exact 16:9 crop around the main card and one open submenu
+(the current file is 864x486), under 1 MB, no personal files or window titles
+visible. Crop with ImageMagick, for example:
+
+```sh
+magick screenshot.png -crop 864x486+2+153 +repage -strip -define png:compression-level=9 preview.png
+```
 
 ## Demo
 

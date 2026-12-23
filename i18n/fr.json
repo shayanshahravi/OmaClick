@@ -1,0 +1,18 @@
+{
+  "menu.terminal": "Terminal",
+  "menu.files": "Fichiers",
+  "menu.appearance": "Apparence",
+  "menu.appearance.wallpaper": "Fond d’écran suivant",
+  "menu.appearance.theme": "Choisir un thème",
+  "menu.appearance.font": "Choisir une police",
+  "menu.capture": "Capture",
+  "menu.capture.screenshot_area": "Capture de zone",
+  "menu.capture.screenshot_full": "Capture plein écran",
+  "menu.capture.color_picker": "Pipette de couleur",
+  "menu.system": "Système",
+  "menu.system.settings": "Paramètres",
+  "menu.system.reload_shell": "Recharger le shell",
+  "menu.system.lock": "Verrouiller l’écran",
+  "menu.system.power": "Menu d’alimentation",
+  "menu.edit_menu": "Modifier le menu…"
+}
