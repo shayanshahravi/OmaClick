@@ -1,0 +1,18 @@
+{
+  "menu.terminal": "ترمینال",
+  "menu.files": "فایل‌ها",
+  "menu.appearance": "ظاهر",
+  "menu.appearance.wallpaper": "والپیپر بعدی",
+  "menu.appearance.theme": "انتخاب تم",
+  "menu.appearance.font": "انتخاب فونت",
+  "menu.capture": "ضبط تصویر",
+  "menu.capture.screenshot_area": "اسکرین‌شات ناحیه",
+  "menu.capture.screenshot_full": "اسکرین‌شات تمام‌صفحه",
+  "menu.capture.color_picker": "انتخاب رنگ",
+  "menu.system": "سیستم",
+  "menu.system.settings": "تنظیمات",
+  "menu.system.reload_shell": "بارگذاری مجدد شل",
+  "menu.system.lock": "قفل صفحه",
+  "menu.system.power": "منوی خاموشی",
+  "menu.edit_menu": "ویرایش منو…"
+}
